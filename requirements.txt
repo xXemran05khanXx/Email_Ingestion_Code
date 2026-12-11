@@ -1,0 +1,4 @@
+pywin32
+pymongo
+python-dotenv
+boto3

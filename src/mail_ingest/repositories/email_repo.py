@@ -1,0 +1,25 @@
+from pymongo import ReturnDocument
+
+
+class EmailRepo:
+    def __init__(self, emails, counters):
+        self.emails = emails
+        self.counters = counters
+
+    def find_by_message_id(self, message_id):
+        return self.emails.find_one({"message_id": message_id})
+
+    def insert(self, document):
+        self.emails.insert_one(document)
+
+    def update(self, doc_id, fields):
+        self.emails.update_one({"_id": doc_id}, {"$set": fields})
+
+    def next_srn(self):
+        counter = self.counters.find_one_and_update(
+            {"_id": "email_srn"},
+            {"$inc": {"sequence": 1}},
+            upsert=True,
+            return_document=ReturnDocument.AFTER,
+        )
+        return counter["sequence"]
