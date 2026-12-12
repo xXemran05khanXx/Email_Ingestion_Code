@@ -1,9 +1,8 @@
+"""Outlook COM access: inbox listing and sender address resolution."""
 import win32com.client
 
 INBOX_FOLDER = 6
 MAIL_ITEM_CLASS = 43  # standard Outlook email
-
-
 PR_SENDER_SMTP_ADDRESS = "http://schemas.microsoft.com/mapi/proptag/0x5D01001F"
 
 

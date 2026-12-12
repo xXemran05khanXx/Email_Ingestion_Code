@@ -1,3 +1,4 @@
+"""Uploads Outlook attachments to MinIO, with cleanup on failure."""
 import logging
 import mimetypes
 import os

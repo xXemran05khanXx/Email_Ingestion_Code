@@ -1,8 +1,10 @@
+"""Orchestrates one ingest run: connect, read inbox, sync each email."""
 import logging
 from collections import Counter
 
-from .clients import minio, mongo, outlook
-from .repositories.email_repo import EmailRepo
+from .db import minio, mongo
+from .db.email_repo import EmailRepo
+from .services import outlook
 from .services.email_sync import sync_email
 
 log = logging.getLogger(__name__)

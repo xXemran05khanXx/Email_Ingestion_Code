@@ -1,9 +1,10 @@
+"""Syncs a single Outlook email into MongoDB: insert new, update changed."""
 import logging
 
 from pymongo.errors import DuplicateKeyError
 
-from ..clients import outlook
-from ..utils.datetime import convert_outlook_datetime, now
+from . import outlook
+from ..utils import convert_outlook_datetime, now
 from .attachments import delete_uploaded_objects, upload_email_attachments
 
 log = logging.getLogger(__name__)

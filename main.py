@@ -1,13 +1,10 @@
+"""Entry point: runs the Outlook ingest pipeline on a fixed interval."""
 import logging
-import sys
 import time
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
-
-from mail_ingest.config import load_settings  # noqa: E402
-from mail_ingest.logging_setup import setup_logging  # noqa: E402
-from mail_ingest.pipeline import run_once  # noqa: E402
+from mail_ingest.config import load_settings
+from mail_ingest.utils import setup_logging
+from mail_ingest.pipeline import run_once
 
 log = logging.getLogger("main")
 

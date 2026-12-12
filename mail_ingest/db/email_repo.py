@@ -1,3 +1,4 @@
+"""Data access for the emails collection and the SRN counter."""
 from pymongo import ReturnDocument
 
 

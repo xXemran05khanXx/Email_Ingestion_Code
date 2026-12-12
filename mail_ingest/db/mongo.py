@@ -1,3 +1,4 @@
+"""MongoDB connection setup and index creation."""
 import logging
 
 from pymongo import ASCENDING, MongoClient

@@ -1,3 +1,4 @@
+"""MinIO (S3-compatible) client factory and connectivity check."""
 import logging
 
 import boto3
