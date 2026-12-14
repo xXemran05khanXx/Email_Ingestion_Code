@@ -1,4 +1,5 @@
 """Uploads Outlook attachments to MinIO, with cleanup on failure."""
+#all this scripts should in helper/utils folder
 import logging
 import mimetypes
 import os

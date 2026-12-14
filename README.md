@@ -60,7 +60,7 @@ POQ/
 ├── main.py                     # entry point + scheduler loop
 ├── requirements.txt
 ├── .env                        # your config (git-ignored)
-└── src/mail_ingest/
+└── src/helpers/
     ├── config.py               # Settings, .env loading
     ├── logging_setup.py        # log format
     ├── pipeline.py             # one full ingest pass

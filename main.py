@@ -2,9 +2,9 @@
 import logging
 import time
 
-from mail_ingest.config import load_settings
-from mail_ingest.utils import setup_logging
-from mail_ingest.pipeline import run_once
+from helpers.config import load_settings
+from helpers.utils import setup_logging
+from helpers.pipeline import run_once
 
 log = logging.getLogger("main")
 

@@ -1,4 +1,5 @@
 """Data access for the emails collection and the SRN counter."""
+#this script should in helpe/utils folder
 from pymongo import ReturnDocument
 
 
