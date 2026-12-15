@@ -65,7 +65,7 @@ def main():
 
         # Record the start time of the current execution.
         # Used to calculate how much time remains before the next run.
-        start = time.time()
+        start = time.monotonic()
 
         try:
             # Execute one complete Outlook email ingestion cycle.
@@ -90,7 +90,7 @@ def main():
         # negative duration if execution exceeds the configured interval.
         sleep_time = max(
             0,
-            settings.interval_seconds - (time.time() - start)
+            settings.interval_seconds - (time.monotonic() - start)
         )
 
         # Log the delay before the next ingestion cycle.

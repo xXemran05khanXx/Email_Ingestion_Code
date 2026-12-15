@@ -17,6 +17,9 @@ class EmailRepo:
     def update(self, doc_id, fields):
         self.emails.update_one({"_id": doc_id}, {"$set": fields})
 
+    def find_pending(self, limit):
+        return list(self.emails.find({"processing_status": "pending"}).sort("srn", 1).limit(limit))
+
     def next_srn(self):
         counter = self.counters.find_one_and_update(
             {"_id": "email_srn"},

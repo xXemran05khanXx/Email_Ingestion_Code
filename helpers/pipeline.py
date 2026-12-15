@@ -29,6 +29,8 @@ from db.email_repo import EmailRepo
 # Outlook integration and email synchronization services.
 from . import outlook
 from .email_sync import sync_email
+from .utils import now
+from agents.agent import run_agent
 
 log = logging.getLogger(__name__)
 
@@ -109,6 +111,31 @@ def read_emails(repo, s3_client, settings):
         counts["errors"],
     )
 
+def classify_pending(repo, limit=5):
+    """Classify stored emails still marked pending (limit keeps free-tier quota safe)."""
+    for doc in repo.find_pending(limit):
+        result = run_agent(
+            doc.get("subject") or "",
+            doc.get("sender_email") or "",
+            doc.get("body") or "",
+            [a["filename"] for a in doc.get("attachments", [])],
+        )
+
+        if result["status"] == "llm_failed":
+            # Leave pending so the next run retries it.
+            log.warning("Classification deferred | SRN: %s", doc["srn"])
+            break  # LLM is down/rate-limited; don't burn the rest of the batch.
+
+        if result["status"] == "success":
+            fields = {"classification": result["classification"], "processing_status": "classified"}
+        else:
+            # Bad model output is marked failed to avoid retrying forever.
+            fields = {"processing_status": "classification_failed"}
+
+        repo.update(doc["_id"], {**fields, "processed_at": now()})
+        log.info("Email %s | SRN: %s", fields["processing_status"], doc["srn"])
+
+
 def run_once(settings):
     """
     Execute one complete Outlook email ingestion cycle.
@@ -153,6 +180,9 @@ def run_once(settings):
 
         # Start the actual Outlook email ingestion process.
         read_emails(repo, s3_client, settings)
+
+        # Classify stored emails that have not been classified yet.
+        classify_pending(repo)
 
     finally:
         # Always close the MongoDB connection after processing,
