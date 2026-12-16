@@ -1,4 +1,3 @@
-
 """
 Email ingestion orchestration module.
 
@@ -171,7 +170,7 @@ def run_once(settings):
     # Establish MongoDB connection and retrieve the required collections.
     # emails: stores synchronized email documents.
     # counters: maintains the application-generated SRN sequence.
-    client, emails, counters = mongo.connect(settings)
+    client, emails, counters, log_repo = mongo.connect(settings)
 
     try:
         # Initialize the repository abstraction.
