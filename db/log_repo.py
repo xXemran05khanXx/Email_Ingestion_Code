@@ -26,10 +26,11 @@ class LogRepo:
     retry_count=0,
     error_type=None,
     error_message=None,
+    service_name=SERVICE_NAME,
     ):
         doc = {
             "timestamp":_utc_now(),
-            "service_name":SERVICE_NAME,
+            "service_name": service_name,
             "execution_id": execution_id,
             "message_id": message_id,
             "srn": srn,
@@ -41,12 +42,28 @@ class LogRepo:
         }
         self._insert(self.service_logs, doc)
     
+    def log_llm_usage(self, execution_id, message_id, attempts, service_name=SERVICE_NAME):
+        """One row per LLM call (failed calls included). Rule-based emails have no attempts, so no rows."""
+        now = _utc_now()
+        docs = [
+            {
+                "timestamp": now,
+                "service_name": service_name,
+                "execution_id": execution_id,
+                "message_id": message_id,
+                **a,
+            }
+            for a in attempts
+        ]
+        if docs:
+            self._insert(self.llm_usage_logs, docs)
+
     def _insert(self, collection, doc):
-        try :
-            collection.insert_one(doc)
-        except PyMongoError as exc:
-            log.warning(
-                "MongoDB insert failed. Error type: %s",
-                type(exc).__name__,
-            )
-  
+        # Catch everything: a logging bug must never stop an email from being classified.
+        try:
+            if isinstance(doc, list):
+                collection.insert_many(doc)
+            else:
+                collection.insert_one(doc)
+        except Exception as exc:
+            log.warning("Log insert failed. Error type: %s", type(exc).__name__)

@@ -20,6 +20,11 @@ class EmailRepo:
     def find_pending(self, limit):
         return list(self.emails.find({"processing_status": "pending"}).sort("srn", 1).limit(limit))
 
+    def find_mts_to_parse(self, limit):
+        return list(self.emails.find(
+            {"classification.label": "PO-MTS", "processing_status": "classified"}
+        ).sort("srn", 1).limit(limit))
+
     def next_srn(self):
         counter = self.counters.find_one_and_update(
             {"_id": "email_srn"},

@@ -18,7 +18,7 @@ from pymongo.errors import DuplicateKeyError
 
 from . import outlook
 from .utils import convert_outlook_datetime, now
-from .attachments import delete_uploaded_objects, upload_email_attachments
+from .attachment_storage import delete_uploaded_objects, upload_email_attachments
 
 log = logging.getLogger(__name__)
 

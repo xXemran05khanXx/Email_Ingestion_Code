@@ -18,6 +18,8 @@ or attachment uploads.
 """
 
 import logging
+import time
+import uuid
 from collections import Counter
 
 # Database and storage connection modules.
@@ -30,6 +32,7 @@ from . import outlook
 from .email_sync import sync_email
 from .utils import now
 from agents.agent import run_agent
+from agents.mts_parser import run_mts_parser, SUPPORTED_EXTENSIONS
 
 log = logging.getLogger(__name__)
 
@@ -110,15 +113,44 @@ def read_emails(repo, s3_client, settings):
         counts["errors"],
     )
 
-def classify_pending(repo, limit=5):
+def _log_outcome(log_repo, execution_id, doc, start, result=None, exc=None):
+    """Write service_logs + llm_usage_logs for one email. Only message_id/srn are taken from doc (no email content)."""
+    attempts = result["attempts"] if result else []
+    if exc is not None:
+        status, error_type, error_message = "FAILED", type(exc).__name__, "Unexpected error during classification"
+    elif result["status"] == "success":
+        review = result["classification"]["label"] == "Review Required"
+        status, error_type, error_message = "REVIEW" if review else "SUCCESS", None, None
+    else:
+        # result["error"] is a fixed string from run_agent, safe to store.
+        error_type = "LLMUnavailableError" if result["status"] == "llm_failed" else "InvalidLLMResponse"
+        status, error_message = "FAILED", result["error"]
+
+    log_repo.log_service(
+        execution_id, doc["message_id"], doc["srn"], status,
+        int((time.monotonic() - start) * 1000),
+        retry_count=max(len(attempts) - 1, 0),
+        error_type=error_type, error_message=error_message,
+    )
+    log_repo.log_llm_usage(execution_id, doc["message_id"], attempts)
+
+
+def classify_pending(repo, log_repo, execution_id, limit=5):
     """Classify stored emails still marked pending (limit keeps free-tier quota safe)."""
     for doc in repo.find_pending(limit):
-        result = run_agent(
-            doc.get("subject") or "",
-            doc.get("sender_email") or "",
-            doc.get("body") or "",
-            [a["filename"] for a in doc.get("attachments", [])],
-        )
+        start = time.monotonic()
+        try:
+            result = run_agent(
+                doc.get("subject") or "",
+                doc.get("sender_email") or "",
+                doc.get("body") or "",
+                [a["filename"] for a in doc.get("attachments", [])],
+            )
+        except Exception as exc:
+            _log_outcome(log_repo, execution_id, doc, start, exc=exc)
+            raise
+
+        _log_outcome(log_repo, execution_id, doc, start, result=result)
 
         if result["status"] == "llm_failed":
             # Leave pending so the next run retries it.
@@ -133,6 +165,47 @@ def classify_pending(repo, limit=5):
 
         repo.update(doc["_id"], {**fields, "processed_at": now()})
         log.info("Email %s | SRN: %s", fields["processing_status"], doc["srn"])
+
+
+def parse_pending_mts(repo, mts_repo, log_repo, s3_client, settings, execution_id, limit=5):
+    """Parse spreadsheet attachments of classified PO-MTS emails and store them in mts_orders."""
+    for doc in repo.find_mts_to_parse(limit):
+        start = time.monotonic()
+        files = [a for a in doc.get("attachments", [])
+                 if a["filename"].lower().endswith(SUPPORTED_EXTENSIONS)]
+        status, error_type, error_message, attempts = "SUCCESS", None, None, []
+
+        try:
+            for att in files:
+                data = s3_client.get_object(Bucket=att["bucket"], Key=att["object_key"])["Body"].read()
+                result = run_mts_parser(data, att["filename"])
+                attempts += result["attempts"]
+                if result["status"] != "success":
+                    status = "FAILED"
+                    error_type = "LLMUnavailableError" if result["status"] == "llm_failed" else "InvalidLLMResponse"
+                    error_message = result["error"]
+                    break
+                mts_repo.save(doc["srn"], doc["message_id"], att, result["items"])
+        except Exception as exc:
+            status, error_type, error_message = "FAILED", type(exc).__name__, "Unexpected error during MTS parsing"
+
+        log_repo.log_service(
+            execution_id, doc["message_id"], doc["srn"], status,
+            int((time.monotonic() - start) * 1000),
+            retry_count=max(len(attempts) - 1, 0),
+            error_type=error_type, error_message=error_message,
+            service_name="mts-parser",
+        )
+        log_repo.log_llm_usage(execution_id, doc["message_id"], attempts, service_name="mts-parser")
+
+        if error_type == "LLMUnavailableError":
+            log.warning("MTS parsing deferred | SRN: %s", doc["srn"])
+            break  # Leave classified so the next run retries; LLM is down.
+
+        # No parsable attachment counts as failed so it is not retried forever.
+        new_status = "mts_parsed" if status == "SUCCESS" and files else "mts_failed"
+        repo.update(doc["_id"], {"processing_status": new_status, "processed_at": now()})
+        log.info("Email %s | SRN: %s", new_status, doc["srn"])
 
 
 def run_once(settings):
@@ -170,7 +243,7 @@ def run_once(settings):
     # Establish MongoDB connection and retrieve the required collections.
     # emails: stores synchronized email documents.
     # counters: maintains the application-generated SRN sequence.
-    client, emails, counters, log_repo = mongo.connect(settings)
+    client, emails, counters, log_repo, mts_repo = mongo.connect(settings)
 
     try:
         # Initialize the repository abstraction.
@@ -181,7 +254,10 @@ def run_once(settings):
         read_emails(repo, s3_client, settings)
 
         # Classify stored emails that have not been classified yet.
-        classify_pending(repo)
+        execution_id = uuid.uuid4().hex  # one ID per scheduler cycle, shared by both log collections
+        log.info("Classification cycle | exec: %s", execution_id)
+        classify_pending(repo, log_repo, execution_id)
+        parse_pending_mts(repo, mts_repo, log_repo, s3_client, settings, execution_id)
 
     finally:
         # Always close the MongoDB connection after processing,

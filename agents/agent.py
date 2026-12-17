@@ -66,7 +66,9 @@ def run_agent(
     body: str,
     attachments: list[str] | None = None,
 ) -> dict:
-    """Classify an email using the configured LLM."""
+    """Classify an email using the configured LLM. Result always includes "attempts" (LLM usage records)."""
+
+    attempts = []
 
     try:
         user_prompt = build_user_prompt(
@@ -76,7 +78,7 @@ def run_agent(
             attachments,
         )
 
-        response = complete(
+        response, attempts = complete(
             user=user_prompt,
             system=SYSTEM_PROMPT,
         )
@@ -92,14 +94,16 @@ def run_agent(
         return {
             "status": "success",
             "classification": result,
+            "attempts": attempts,
         }
 
-    except LLMUnavailableError:
+    except LLMUnavailableError as exc:
         logger.error("All LLM providers failed.")
 
         return {
             "status": "llm_failed",
             "classification": None,
+            "attempts": exc.attempts,
             "error": "All configured LLM providers failed.",
         }
 
@@ -112,6 +116,7 @@ def run_agent(
         return {
             "status": "invalid_response",
             "classification": None,
+            "attempts": attempts,
             "error": "Invalid LLM classification response.",
         }
 
