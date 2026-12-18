@@ -32,6 +32,7 @@ from . import outlook
 from .email_sync import sync_email
 from .utils import now
 from agents.agent import run_agent
+from agents.mto_parser import run_mto_parser
 from agents.mts_parser import run_mts_parser, SUPPORTED_EXTENSIONS
 
 log = logging.getLogger(__name__)
@@ -208,6 +209,41 @@ def parse_pending_mts(repo, mts_repo, log_repo, s3_client, settings, execution_i
         log.info("Email %s | SRN: %s", new_status, doc["srn"])
 
 
+def parse_pending_mto(repo, mto_repo, log_repo, execution_id, limit=5):
+    """Extract order/customer details from classified PO-MTO emails into mto_orders."""
+    for doc in repo.find_mto_to_parse(limit):
+        start = time.monotonic()
+        error_type = error_message = None
+        attempts = []
+        try:
+            result = run_mto_parser(doc.get("subject") or "", doc.get("body") or "")
+            attempts = result["attempts"]
+            if result["status"] == "success":
+                mto_repo.save(doc["srn"], doc["message_id"], result["order"])
+            else:
+                error_type = "LLMUnavailableError" if result["status"] == "llm_failed" else "InvalidLLMResponse"
+                error_message = result["error"]
+        except Exception as exc:
+            error_type, error_message = type(exc).__name__, "Unexpected error during MTO parsing"
+
+        log_repo.log_service(
+            execution_id, doc["message_id"], doc["srn"], "FAILED" if error_type else "SUCCESS",
+            int((time.monotonic() - start) * 1000),
+            retry_count=max(len(attempts) - 1, 0),
+            error_type=error_type, error_message=error_message,
+            service_name="mto-parser",
+        )
+        log_repo.log_llm_usage(execution_id, doc["message_id"], attempts, service_name="mto-parser")
+
+        if error_type == "LLMUnavailableError":
+            log.warning("MTO parsing deferred | SRN: %s", doc["srn"])
+            break  # Leave classified so the next run retries; LLM is down.
+
+        new_status = "mto_failed" if error_type else "mto_parsed"
+        repo.update(doc["_id"], {"processing_status": new_status, "processed_at": now()})
+        log.info("Email %s | SRN: %s", new_status, doc["srn"])
+
+
 def run_once(settings):
     """
     Execute one complete Outlook email ingestion cycle.
@@ -243,7 +279,7 @@ def run_once(settings):
     # Establish MongoDB connection and retrieve the required collections.
     # emails: stores synchronized email documents.
     # counters: maintains the application-generated SRN sequence.
-    client, emails, counters, log_repo, mts_repo = mongo.connect(settings)
+    client, emails, counters, log_repo, mts_repo, mto_repo = mongo.connect(settings)
 
     try:
         # Initialize the repository abstraction.
@@ -258,6 +294,7 @@ def run_once(settings):
         log.info("Classification cycle | exec: %s", execution_id)
         classify_pending(repo, log_repo, execution_id)
         parse_pending_mts(repo, mts_repo, log_repo, s3_client, settings, execution_id)
+        parse_pending_mto(repo, mto_repo, log_repo, execution_id)
 
     finally:
         # Always close the MongoDB connection after processing,

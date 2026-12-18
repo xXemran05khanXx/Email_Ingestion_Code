@@ -2,6 +2,7 @@
 import logging
 
 from db.log_repo import LogRepo
+from db.mto_repo import MtoRepo
 from db.mts_repo import MtsRepo
 from pymongo import ASCENDING, DESCENDING, MongoClient
 
@@ -9,7 +10,7 @@ log = logging.getLogger(__name__)
 
 def connect(settings):
     
-    """Return (client, emails, counters, log_repo, mts_repo); indexes ensured."""
+    """Return (client, emails, counters, log_repo, mts_repo, mto_repo); indexes ensured."""
     client = MongoClient(settings.mongodb_uri, serverSelectionTimeoutMS=5000)
     client.admin.command("ping")
     db = client[settings.mongodb_database]
@@ -38,5 +39,10 @@ def connect(settings):
     mts_orders.create_index([("items.sku", ASCENDING)])
     mts_repo = MtsRepo(mts_orders)
 
+    mto_orders = db["mto_orders"]
+    mto_orders.create_index([("message_id", ASCENDING)], unique=True)
+    mto_orders.create_index([("order_id", ASCENDING)])
+    mto_repo = MtoRepo(mto_orders)
+
     log.info("MongoDB connected successfully.")
-    return client, emails, counters, log_repo, mts_repo
+    return client, emails, counters, log_repo, mts_repo, mto_repo

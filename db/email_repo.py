@@ -25,6 +25,11 @@ class EmailRepo:
             {"classification.label": "PO-MTS", "processing_status": "classified"}
         ).sort("srn", 1).limit(limit))
 
+    def find_mto_to_parse(self, limit):
+        return list(self.emails.find(
+            {"classification.label": "PO-MTO", "processing_status": "classified"}
+        ).sort("srn", 1).limit(limit))
+
     def next_srn(self):
         counter = self.counters.find_one_and_update(
             {"_id": "email_srn"},

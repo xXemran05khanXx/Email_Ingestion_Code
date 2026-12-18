@@ -119,14 +119,3 @@ def run_agent(
             "attempts": attempts,
             "error": "Invalid LLM classification response.",
         }
-
-
-if __name__ == "__main__":
-
-    result = run_agent(
-        subject="New Purchase Order",
-        sender="orders@quince.com",
-        body="We have a new purchase order PO 95375 containing 130 units for 17 SKUs.",
-    )
-
-    print(json.dumps(result, indent=4))
