@@ -168,8 +168,8 @@ def classify_pending(repo, log_repo, execution_id, limit=5):
         log.info("Email %s | SRN: %s", fields["processing_status"], doc["srn"])
 
 
-def parse_pending_mts(repo, mts_repo, log_repo, s3_client, settings, execution_id, limit=5):
-    """Parse spreadsheet attachments of classified PO-MTS emails and store them in mts_orders."""
+def parse_pending_mts(repo, order_repo, log_repo, s3_client, settings, execution_id, limit=5):
+    """Parse spreadsheet attachments of classified PO-MTS emails and store them in open_orders."""
     for doc in repo.find_mts_to_parse(limit):
         start = time.monotonic()
         files = [a for a in doc.get("attachments", [])
@@ -186,7 +186,11 @@ def parse_pending_mts(repo, mts_repo, log_repo, s3_client, settings, execution_i
                     error_type = "LLMUnavailableError" if result["status"] == "llm_failed" else "InvalidLLMResponse"
                     error_message = result["error"]
                     break
-                mts_repo.save(doc["srn"], doc["message_id"], att, result["items"])
+                order_repo.save(
+                    "MTS", doc["srn"], doc["message_id"],
+                    {"filename": att["filename"], "items": result["items"]},
+                    attachment_id=att["attachment_id"],
+                )
         except Exception as exc:
             status, error_type, error_message = "FAILED", type(exc).__name__, "Unexpected error during MTS parsing"
 
@@ -209,8 +213,8 @@ def parse_pending_mts(repo, mts_repo, log_repo, s3_client, settings, execution_i
         log.info("Email %s | SRN: %s", new_status, doc["srn"])
 
 
-def parse_pending_mto(repo, mto_repo, log_repo, execution_id, limit=5):
-    """Extract order/customer details from classified PO-MTO emails into mto_orders."""
+def parse_pending_mto(repo, order_repo, log_repo, execution_id, limit=5):
+    """Extract order/customer details from classified PO-MTO emails into open_orders."""
     for doc in repo.find_mto_to_parse(limit):
         start = time.monotonic()
         error_type = error_message = None
@@ -219,7 +223,7 @@ def parse_pending_mto(repo, mto_repo, log_repo, execution_id, limit=5):
             result = run_mto_parser(doc.get("subject") or "", doc.get("body") or "")
             attempts = result["attempts"]
             if result["status"] == "success":
-                mto_repo.save(doc["srn"], doc["message_id"], result["order"])
+                order_repo.save("MTO", doc["srn"], doc["message_id"], result["order"])
             else:
                 error_type = "LLMUnavailableError" if result["status"] == "llm_failed" else "InvalidLLMResponse"
                 error_message = result["error"]
@@ -279,7 +283,7 @@ def run_once(settings):
     # Establish MongoDB connection and retrieve the required collections.
     # emails: stores synchronized email documents.
     # counters: maintains the application-generated SRN sequence.
-    client, emails, counters, log_repo, mts_repo, mto_repo = mongo.connect(settings)
+    client, emails, counters, log_repo, order_repo = mongo.connect(settings)
 
     try:
         # Initialize the repository abstraction.
@@ -293,8 +297,8 @@ def run_once(settings):
         execution_id = uuid.uuid4().hex  # one ID per scheduler cycle, shared by both log collections
         log.info("Classification cycle | exec: %s", execution_id)
         classify_pending(repo, log_repo, execution_id)
-        parse_pending_mts(repo, mts_repo, log_repo, s3_client, settings, execution_id)
-        parse_pending_mto(repo, mto_repo, log_repo, execution_id)
+        parse_pending_mts(repo, order_repo, log_repo, s3_client, settings, execution_id)
+        parse_pending_mto(repo, order_repo, log_repo, execution_id)
 
     finally:
         # Always close the MongoDB connection after processing,
