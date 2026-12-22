@@ -5,6 +5,7 @@ import logging
 import re
 
 from agents.llm import complete, LLMUnavailableError
+from agents.mts_parser import ITEM_KEYS
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,7 @@ def parse_order(response: str) -> dict:
         if isinstance(i["quantity"], bool) or isinstance(i["unit_cost"], bool):
             raise ValueError("Invalid number")
         i["total_cost"] = round(float(i["quantity"]) * float(i["unit_cost"]), 2)
+    items = [{k: i.get(k) for k in ITEM_KEYS} for i in items]  # same item keys as MTS, missing -> null
     keys = ("order_id", "customer_name", "customer_address", "customer_phone")
     return {**{k: data.get(k) for k in keys}, "items": items}
 

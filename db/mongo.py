@@ -38,8 +38,9 @@ def connect(settings):
     )
     open_orders.create_index([("order_type", ASCENDING), ("email_srn", ASCENDING)])
     open_orders.create_index([("order_id", ASCENDING)], sparse=True)
+    open_orders.create_index([("ticket_id", ASCENDING)], unique=True, sparse=True)
     open_orders.create_index([("items.sku", ASCENDING)])
-    order_repo = OrderRepo(open_orders)
+    order_repo = OrderRepo(open_orders, counters)
 
     log.info("MongoDB connected successfully.")
     return client, emails, counters, log_repo, order_repo

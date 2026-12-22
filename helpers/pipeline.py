@@ -189,7 +189,7 @@ def parse_pending_mts(repo, order_repo, log_repo, s3_client, settings, execution
                 order_repo.save(
                     "MTS", doc["srn"], doc["message_id"],
                     {"filename": att["filename"], "items": result["items"]},
-                    attachment_id=att["attachment_id"],
+                    doc["received_time"], attachment_id=att["attachment_id"],
                 )
         except Exception as exc:
             status, error_type, error_message = "FAILED", type(exc).__name__, "Unexpected error during MTS parsing"
@@ -223,7 +223,7 @@ def parse_pending_mto(repo, order_repo, log_repo, execution_id, limit=5):
             result = run_mto_parser(doc.get("subject") or "", doc.get("body") or "")
             attempts = result["attempts"]
             if result["status"] == "success":
-                order_repo.save("MTO", doc["srn"], doc["message_id"], result["order"])
+                order_repo.save("MTO", doc["srn"], doc["message_id"], result["order"], doc["received_time"])
             else:
                 error_type = "LLMUnavailableError" if result["status"] == "llm_failed" else "InvalidLLMResponse"
                 error_message = result["error"]

@@ -28,6 +28,8 @@ FIELDS = [
     "material_cost_usd", "crafting_cost_usd", "factory_oh_profit_usd",
     "product_packaging_usd", "hardware_usd",
 ]
+# Shared item schema stored in open_orders for both MTS and MTO; quince_sku is only filled by MTO.
+ITEM_KEYS = FIELDS + ["quince_sku"]
 
 
 SUPPORTED_EXTENSIONS = (".xlsx", ".csv")
@@ -58,7 +60,7 @@ def parse_items(response: str) -> list[dict]:
     items = json.loads(response).get("items")
     if not isinstance(items, list) or not items:
         raise ValueError("No items in response")
-    return [{k: i.get(k) for k in FIELDS} for i in items if isinstance(i, dict)]
+    return [{k: i.get(k) for k in ITEM_KEYS} for i in items if isinstance(i, dict)]
 
 
 def run_mts_parser(data: bytes, filename: str) -> dict:
